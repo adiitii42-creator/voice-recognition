@@ -2,9 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   AnalysisResult,
   AppSettings,
+  BackendStatus,
   FamilyContact,
   NavSection,
 } from './types';
+import { apiUrl, parseJsonResponse } from './utils/api';
 import { EDUCATION_TOPICS, INTERACTIVE_SCENARIOS, QUIZ_QUESTIONS } from './data/awarenessData';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -95,6 +97,7 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<NavSection>(NavSection.Home);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [aiConfigured, setAiConfigured] = useState(false);
+  const [backendStatus, setBackendStatus] = useState<BackendStatus>('checking');
 
   const [history, setHistory] = useState<AnalysisResult[]>(() =>
     readStorage<AnalysisResult[]>(STORAGE_KEYS.history, [])
@@ -117,14 +120,38 @@ export default function App() {
   );
 
   useEffect(() => {
-    fetch('/api/health')
-      .then((r) => r.json())
-      .then((data: { aiConfigured?: boolean }) => {
-        setAiConfigured(Boolean(data.aiConfigured));
-      })
-      .catch(() => {
-        setAiConfigured(false);
-      });
+    let cancelled = false;
+    let retryTimer: number | undefined;
+
+    const checkHealth = async (allowRetry: boolean) => {
+      try {
+        const res = await fetch(apiUrl('/api/health'));
+        const data = await parseJsonResponse<{ ok?: boolean; aiConfigured?: boolean }>(res);
+        if (!cancelled) {
+          setAiConfigured(Boolean(data.aiConfigured));
+          setBackendStatus('connected');
+        }
+      } catch {
+        if (cancelled) return;
+        if (allowRetry) {
+          retryTimer = window.setTimeout(() => {
+            void checkHealth(false);
+          }, 4000);
+        } else {
+          setAiConfigured(false);
+          setBackendStatus('unreachable');
+        }
+      }
+    };
+
+    void checkHealth(true);
+
+    return () => {
+      cancelled = true;
+      if (retryTimer !== undefined) {
+        window.clearTimeout(retryTimer);
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -345,6 +372,7 @@ export default function App() {
           {activeSection === NavSection.Settings && (
             <SettingsView
               aiConfigured={aiConfigured}
+              backendStatus={backendStatus}
               settings={settings}
               onUpdateSettings={setSettings}
               onResetAllData={handleResetAllData}

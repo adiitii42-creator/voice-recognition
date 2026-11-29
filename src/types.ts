@@ -106,6 +106,8 @@ export interface QuizQuestion {
   explanation: string;
 }
 
+export type BackendStatus = 'checking' | 'connected' | 'unreachable';
+
 export interface AppSettings {
   preferDemoMode: boolean;
   highContrast: boolean;

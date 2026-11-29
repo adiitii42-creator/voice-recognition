@@ -1,5 +1,5 @@
 import express from 'express';
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -12,7 +12,46 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
+const DEFAULT_ALLOWED_ORIGINS = new Set([
+  'https://voice-recognition-theta.vercel.app',
+  'https://voice-recognition-naxr.onrender.com',
+  'http://localhost:3000',
+  'http://localhost:5173',
+  'http://127.0.0.1:3000',
+  'http://127.0.0.1:5173',
+]);
+const VERCEL_PREVIEW_RE = /^https:\/\/voice-recognition-[a-z0-9-]+\.vercel\.app$/i;
+
+function resolveAllowedOrigin(origin: string | undefined): string {
+  const configured = [process.env.ALLOWED_ORIGINS, process.env.FRONTEND_URL]
+    .filter((v): v is string => Boolean(v && v.trim()))
+    .flatMap((v) => v.split(','))
+    .map((v) => v.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+
+  if (!origin) {
+    return '*';
+  }
+
+  const normalizedOrigin = origin.replace(/\/+$/, '');
+  if (configured.length > 0) {
+    if (
+      configured.includes('*') ||
+      configured.includes(normalizedOrigin) ||
+      DEFAULT_ALLOWED_ORIGINS.has(normalizedOrigin)
+    ) {
+      return normalizedOrigin;
+    }
+    return configured[0];
+  }
+
+  if (DEFAULT_ALLOWED_ORIGINS.has(normalizedOrigin) || VERCEL_PREVIEW_RE.test(normalizedOrigin)) {
+    return normalizedOrigin;
+  }
+
+  return '*';
+}
 const ALLOWED_MIME_TYPES = new Set([
   'audio/mpeg',
   'audio/mp3',
@@ -233,6 +272,24 @@ function buildDemoAnalysis(
 
 async function startServer() {
   const app = express();
+
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const allowOrigin = resolveAllowedOrigin(req.headers.origin);
+    res.setHeader('Access-Control-Allow-Origin', allowOrigin);
+    if (allowOrigin !== '*') {
+      res.setHeader('Vary', 'Origin');
+    }
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Max-Age', '86400');
+
+    if (req.method === 'OPTIONS') {
+      res.sendStatus(204);
+      return;
+    }
+    next();
+  });
+
   app.use(express.json({ limit: '25mb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {

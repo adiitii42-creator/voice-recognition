@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { Accessibility, Database, RefreshCw, Shield } from 'lucide-react';
-import { AppSettings } from '../types';
+import { AppSettings, BackendStatus } from '../types';
+import { getApiBaseUrl } from '../utils/api';
 
 interface SettingsViewProps {
   aiConfigured: boolean;
+  backendStatus: BackendStatus;
   settings: AppSettings;
   onUpdateSettings: (next: AppSettings) => void;
   onResetAllData: () => void;
@@ -11,11 +13,13 @@ interface SettingsViewProps {
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   aiConfigured,
+  backendStatus,
   settings,
   onUpdateSettings,
   onResetAllData,
 }) => {
   const [resetDone, setResetDone] = useState(false);
+  const apiEndpoint = getApiBaseUrl() || (typeof window !== 'undefined' ? window.location.origin : '');
 
   const toggle = (key: keyof AppSettings) => {
     onUpdateSettings({
@@ -40,6 +44,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             ? 'A server-side Gemini API key is configured. VoiceShield AI runs multimodal audio analysis unless you choose Demo Analysis Mode below.'
             : 'No server-side Gemini API key is currently configured, so VoiceShield AI runs in clearly labeled Demo Analysis Mode using real Web Audio signal statistics.'}
         </p>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-lg bg-[#050814]/75 border border-slate-800 text-xs">
+          <span className="text-slate-400">
+            Backend API:{' '}
+            <code className="font-mono text-slate-200">{apiEndpoint}</code>
+          </span>
+          <span
+            className={
+              backendStatus === 'connected'
+                ? 'font-medium text-emerald-400'
+                : backendStatus === 'checking'
+                ? 'font-medium text-amber-400'
+                : 'font-medium text-red-400'
+            }
+          >
+            {backendStatus === 'connected'
+              ? 'Connected'
+              : backendStatus === 'checking'
+              ? 'Connecting...'
+              : 'Unreachable (Render may be waking up)'}
+          </span>
+        </div>
 
         <label className="flex items-center justify-between gap-4 p-4 rounded-lg bg-[#050814]/75 border border-slate-800 cursor-pointer">
           <div>

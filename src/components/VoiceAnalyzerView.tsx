@@ -24,6 +24,7 @@ import {
   extractAudioFeatures,
   synthesizeSampleWavBlob,
 } from '../utils/audioAnalyzer';
+import { apiUrl, parseJsonResponse } from '../utils/api';
 import { WaveformVisualizer } from './WaveformVisualizer';
 
 interface VoiceAnalyzerViewProps {
@@ -166,6 +167,10 @@ export const VoiceAnalyzerView: React.FC<VoiceAnalyzerViewProps> = ({
         ? 'audio/mpeg'
         : lowerName.endsWith('.m4a')
         ? 'audio/mp4'
+        : lowerName.endsWith('.ogg')
+        ? 'audio/ogg'
+        : lowerName.endsWith('.webm')
+        ? 'audio/webm'
         : 'audio/wav');
 
     await loadAudioBlob(file, file.name, guessedMime);
@@ -265,7 +270,7 @@ export const VoiceAnalyzerView: React.FC<VoiceAnalyzerViewProps> = ({
       setIsGeneratingSampleTts(scenario.id);
       setStatusMessage(`Synthesizing spoken demo "${scenario.title}" via Gemini TTS...`);
       try {
-        const resp = await fetch('/api/sample-tts', {
+        const resp = await fetch(apiUrl('/api/sample-tts'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -274,9 +279,9 @@ export const VoiceAnalyzerView: React.FC<VoiceAnalyzerViewProps> = ({
             voiceName: scenario.voiceName,
           }),
         });
-        const data = (await resp.json()) as { audioBase64?: string; mimeType?: string; error?: string };
-        if (!resp.ok || !data.audioBase64) {
-          throw new Error(data.error || 'Could not generate spoken demo.');
+        const data = await parseJsonResponse<{ audioBase64?: string; mimeType?: string }>(resp);
+        if (!data.audioBase64) {
+          throw new Error('Could not generate spoken demo.');
         }
         const wavBlob = base64ToBlob(data.audioBase64, data.mimeType || 'audio/wav');
         await loadAudioBlob(
@@ -335,7 +340,7 @@ export const VoiceAnalyzerView: React.FC<VoiceAnalyzerViewProps> = ({
 
     try {
       const audioBase64 = await blobToBase64(selectedBlob);
-      const response = await fetch('/api/analyze-voice', {
+      const response = await fetch(apiUrl('/api/analyze-voice'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -350,8 +355,7 @@ export const VoiceAnalyzerView: React.FC<VoiceAnalyzerViewProps> = ({
         }),
       });
 
-      const payload = (await response.json()) as {
-        error?: string;
+      const payload = await parseJsonResponse<{
         analysisMode?: 'ai' | 'demo';
         modelUsed?: string;
         riskCategory?: RiskCategory;
@@ -364,11 +368,7 @@ export const VoiceAnalyzerView: React.FC<VoiceAnalyzerViewProps> = ({
         simpleExplanation?: string;
         limitationsNote?: string;
         recommendedActions?: string[];
-      };
-
-      if (!response.ok) {
-        throw new Error(payload.error || 'Voice analysis request failed.');
-      }
+      }>(response);
 
       const result: AnalysisResult = {
         id: `vs-${Date.now()}`,
