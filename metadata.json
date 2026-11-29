@@ -1,0 +1,6 @@
+{
+  "name": "VoiceShield AI",
+  "description": "AI-powered voice security awareness platform for analyzing suspicious voice recordings, assessing impersonation risk, and verifying family identity before responding to urgent requests.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
